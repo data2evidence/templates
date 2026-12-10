@@ -493,6 +493,16 @@
                           "valueId": "a"
                         }
                       ]
+                    },
+                    {
+                      "context": "tgt",
+                      "element": "drug_source_value",
+                      "transform": "copy",
+                      "parameter": [
+                        {
+                          "valueId": "a"
+                        }
+                      ]
                     }
                   ]
                 }
