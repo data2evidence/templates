@@ -196,6 +196,16 @@
                           "valueId": "a"
                         }
                       ]
+                    },
+                    {
+                      "context": "tgt",
+                      "element": "condition_source_value",
+                      "transform": "copy",
+                      "parameter": [
+                        {
+                          "valueId": "a"
+                        }
+                      ]
                     }
                   ]
                 }
