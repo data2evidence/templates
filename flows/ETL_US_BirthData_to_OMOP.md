@@ -110,6 +110,8 @@ The ETL writes to the destination schema in the **source database** (PostgreSQL)
 
 A father whose age is unknown (for example `FAGECOMB` = 99) is loaded with `year_of_birth` = 0, because the column cannot be empty. Exclude these persons from age calculations. In the same way, a person without a mapped gender, race or ethnicity gets concept ID 0.
 
+The source data does not say how long insurance coverage lasted, so each `payer_plan_period` starts and ends on the birth date. Do not use it to check for continuous coverage.
+
 When the run has finished, go to the **Datasets** page of the Admin portal and update the cache of the dataset, so that the new data is visible in the application.
 
 ## Step 7: Run the DQD and DC
