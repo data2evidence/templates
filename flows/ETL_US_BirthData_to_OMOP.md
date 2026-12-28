@@ -25,6 +25,7 @@ Merged_US_Birth_Data.csv # necessary to be uploaded locally
 ## Prerequisites
 
 - A running D2E environment.
+- A PostgreSQL source database. The template connects to it directly and loads with `COPY`.
 - An OMOP CDM 5.4 dataset created before running the ETL.
 - The dataset ID copied from the Datasets page.
 - The destination database code and schema name.
@@ -94,7 +95,7 @@ destination_schema_name=<OMOP schema name>
 
 ## Step 6: Run the flow
 
-The ETL writes the following tables:
+The ETL writes to the destination schema in the **source database** (PostgreSQL), not to the dataset cache. It replaces the contents of the following tables:
 
 - `person`
 - `visit_occurrence`
@@ -104,6 +105,12 @@ The ETL writes the following tables:
 - `procedure_occurrence`
 - `payer_plan_period`
 - `provider`
+- `observation_period`
+- `fact_relationship` (child to mother and child to father, in both directions)
+
+A father whose age is unknown (for example `FAGECOMB` = 99) is loaded with `year_of_birth` = 0, because the column cannot be empty. Exclude these persons from age calculations. In the same way, a person without a mapped gender, race or ethnicity gets concept ID 0.
+
+When the run has finished, go to the **Datasets** page of the Admin portal and update the cache of the dataset, so that the new data is visible in the application.
 
 ## Step 7: Run the DQD and DC
 ### Trigger DQD from Dataset window
@@ -242,5 +249,5 @@ A sample dataset with 10 rows will result in 30 rows in person table:
 
 - **Import libraries disappear:** Save the flow immediately after importing the JSON.
 - **Source file is not found:** Confirm the host-directory mount and `nat2022_filename` value.
-- **Wrong cache receives data:** Confirm that `dataset_id` is the ID returned for the intended Web API dataset.
+- **Data is not visible in the application:** Update the dataset cache after the ETL run (see Step 6).
 - **Wrong destination:** Confirm both `destination_database_code` and `destination_schema_name`.
