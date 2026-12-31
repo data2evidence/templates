@@ -25,6 +25,7 @@ Merged_US_Birth_Data.csv # necessary to be uploaded locally
 ## Prerequisites
 
 - A running D2E environment.
+- A PostgreSQL source database. The template connects to it directly and loads with `COPY`.
 - An OMOP CDM 5.4 dataset created before running the ETL.
 - The dataset ID copied from the Datasets page.
 - The destination database code and schema name.
@@ -36,29 +37,46 @@ Merged_US_Birth_Data.csv # necessary to be uploaded locally
 Create the destination OMOP CDM 5.4 dataset before running the flow. Creating it through the Dataset page, copy the dataset ID which will be used in later step 4.
 
 
-## Step 2: Mount the source-data directory
+## Step 2: Mount the source-data file
 
-Mount the host directory containing the fixed-width source file into the flow container at `/app/data_load`:
+Mount the fixed-width source file into the flow container under `/app/data_load/`. Only this one file is shared with the container. This changes the server's Docker setup, so it needs access to the server; it cannot be done from the portal.
 
-- Open a terminal in the d2e directory.
-- Run the following commands to define directories:
+Set the full path of the file, and check that it exists (Docker creates an empty folder for a path that does not):
 
 ```sh
-export BIRTH_DATA_DIR="/absolute/path/to/birth_data"
-yq -i '.services.alp-dataflow-gen-worker.volumes = ((.services.alp-dataflow-gen-worker.volumes // []) + [strenv(BIRTH_DATA_DIR) + ":/app/data_load"] | unique)' docker-compose.yml
+export BIRTH_DATA_FILE="/absolute/path/to/birth_data.txt"
+ls -l "$BIRTH_DATA_FILE"
 ```
 
-Restart D2E to apply the updated container mount:
+Point to the `docker-compose.yml` that D2E uses. With a source checkout, run this in the d2e directory:
+
+```sh
+export D2E_COMPOSE="$PWD/docker-compose.yml"
+```
+
+If you installed only the `d2e` command, the file is inside the installed package:
+
+```sh
+export D2E_COMPOSE="$(dirname "$(dirname "$(dirname "$(realpath "$(which d2e)")")")")/docker-compose.yml"
+```
+
+Add the mount. This replaces any earlier `/app/data_load` mount, so it is safe to run again. Upgrading `d2e` replaces the installed file, so run it again after an upgrade.
+
+```sh
+yq -i '.services.alp-dataflow-gen-worker.volumes = (((.services.alp-dataflow-gen-worker.volumes // []) | map(select(test(":/app/data_load(/|$)") | not))) + [strenv(BIRTH_DATA_FILE) + ":/app/data_load/" + (strenv(BIRTH_DATA_FILE) | sub(".*/", ""))])' "$D2E_COMPOSE"
+```
+
+Restart D2E, using the same options you normally start it with, to apply the updated container mount:
 
 ```sh
 d2e stop
 d2e start
 ```
 
-After the restart, verify that the worker can see the mounted files:
+After the restart, verify that the worker lists your file. If your deployment uses a different `PROJECT_NAME`, replace `d2e` in the container name.
 
 ```sh
-docker exec alp-dataflow-gen-worker ls -l /app/data_load
+docker exec d2e-dataflow-gen-worker ls -l /app/data_load/
 ```
 
 ## Step 3: Import and save the template
@@ -94,7 +112,7 @@ destination_schema_name=<OMOP schema name>
 
 ## Step 6: Run the flow
 
-The ETL writes the following tables:
+The ETL writes to the destination schema in the **source database** (PostgreSQL), not to the dataset cache. It replaces the contents of the following tables:
 
 - `person`
 - `visit_occurrence`
@@ -104,6 +122,14 @@ The ETL writes the following tables:
 - `procedure_occurrence`
 - `payer_plan_period`
 - `provider`
+- `observation_period`
+- `fact_relationship` (child to mother and child to father, in both directions)
+
+A father whose age is unknown (for example `FAGECOMB` = 99) is loaded with `year_of_birth` = 0, because the column cannot be empty. Exclude these persons from age calculations. In the same way, a person without a mapped gender, race or ethnicity gets concept ID 0.
+
+The source data does not say how long insurance coverage lasted, so each `payer_plan_period` starts and ends on the birth date. Do not use it to check for continuous coverage.
+
+When the run has finished, go to the **Datasets** page of the Admin portal and update the cache of the dataset, so that the new data is visible in the application.
 
 ## Step 7: Run the DQD and DC
 ### Trigger DQD from Dataset window
@@ -242,5 +268,5 @@ A sample dataset with 10 rows will result in 30 rows in person table:
 
 - **Import libraries disappear:** Save the flow immediately after importing the JSON.
 - **Source file is not found:** Confirm the host-directory mount and `nat2022_filename` value.
-- **Wrong cache receives data:** Confirm that `dataset_id` is the ID returned for the intended Web API dataset.
+- **Data is not visible in the application:** Update the dataset cache after the ETL run (see Step 6).
 - **Wrong destination:** Confirm both `destination_database_code` and `destination_schema_name`.
